@@ -196,8 +196,8 @@
       try {
         const now = this.ctx.currentTime || 0;
         const t = (type || '').toLowerCase();
-        const isBig = t === 'brute' || t === 'menos';
-        const dur = isBig ? 0.35 : 0.16;
+        const isBig = t === 'brute' || t === 'menos' || t.startsWith('boss_') || t === 'shinigami_officer' || t === 'arrancar_brute';
+        const dur = t.startsWith('boss_') || t === 'menos' ? 0.55 : (isBig ? 0.35 : 0.16);
 
         // Sub rumble
         const osc = this.ctx.createOscillator();
@@ -448,6 +448,118 @@
           bellGain.connect(this.masterGain);
           bellOsc.start(now + 0.15);
           bellOsc.stop(now + 1.25);
+        }
+      } catch (e) {}
+    }
+
+    /**
+     * Procedural boss entrance warning fanfare.
+     * @param {string} [bossType='menos']
+     */
+    playBossIntro(bossType = 'menos') {
+      if (this.isMuted || !this.ctx || !this.masterGain) return;
+      try {
+        const now = this.ctx.currentTime || 0;
+        const t = (bossType || '').toLowerCase();
+
+        // Low warning gong
+        const sub = this.ctx.createOscillator();
+        const subGain = this.ctx.createGain();
+        sub.type = 'sawtooth';
+        const baseFreq = t === 'boss_aizen' ? 55 : (t === 'boss_ulquiorra' ? 68 : (t === 'boss_byakuya' ? 82 : 60));
+        sub.frequency.setValueAtTime(baseFreq, now);
+        sub.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, now + 0.9);
+
+        subGain.gain.setValueAtTime(0.5, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+        sub.connect(subGain);
+        subGain.connect(this.masterGain);
+        sub.start(now);
+        sub.stop(now + 1.0);
+
+        // Tension tritone / minor pulse
+        const notes = t === 'boss_aizen'
+          ? [220, 311.13, 440, 622.25]
+          : (t === 'boss_byakuya' ? [329.63, 493.88, 659.25] : [196, 277.18, 392]);
+
+        notes.forEach((freq, idx) => {
+          const start = now + idx * 0.11;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.28, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(start);
+          osc.stop(start + 0.48);
+        });
+      } catch (e) {}
+    }
+
+    /**
+     * Procedural boss special attack sound effects.
+     * @param {'senbonzakura'|'lanza'|'kurohitsugi'|'fragor'} skillName
+     */
+    playBossSkill(skillName = 'senbonzakura') {
+      if (this.isMuted || !this.ctx || !this.masterGain) return;
+      try {
+        const now = this.ctx.currentTime || 0;
+
+        if (skillName === 'senbonzakura') {
+          // Crystalline sakura petal shimmer
+          [1174.66, 1479.98, 1760.0, 2217.46].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.04);
+            gain.gain.setValueAtTime(0.2, now + i * 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.25);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now + i * 0.04);
+            osc.stop(now + i * 0.04 + 0.27);
+          });
+        } else if (skillName === 'lanza') {
+          // Sharp emerald lightning spear throw
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(980, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.3);
+          gain.gain.setValueAtTime(0.45, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.34);
+        } else if (skillName === 'kurohitsugi') {
+          // Deep gravity box pulse
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(110, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.65);
+          gain.gain.setValueAtTime(0.55, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.7);
+        } else if (skillName === 'fragor') {
+          // Transcendent blast roar
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(32, now + 1.1);
+          gain.gain.setValueAtTime(0.75, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 1.18);
         }
       } catch (e) {}
     }

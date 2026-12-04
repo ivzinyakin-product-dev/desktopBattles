@@ -63,13 +63,31 @@
     }
 
     /**
-     * Whether specified wave is a milestone boss encounter (Wave 3 and Wave 10)
+     * Whether specified wave is a milestone boss duel wave (3, 5, 7, 10)
      * @param {number} [wave]
      * @returns {boolean}
      */
     isBossWave(wave) {
       const w = Math.max(1, typeof wave === 'number' ? wave : this.currentWave);
-      return w === 3 || w === 10 || (w > 10 && w % 5 === 0);
+      return w === 3 || w === 5 || w === 7 || w === 10 || (w > 10 && w % 5 === 0);
+    }
+
+    /**
+     * Maps canonical Bleach boss archetype to milestone wave.
+     * - Wave 3 (Rukongai Gate Breach): 'menos'
+     * - Wave 5 (Sokyoku Hill / Bankai): 'boss_byakuya'
+     * - Wave 7 (Las Noches): 'boss_ulquiorra'
+     * - Wave 10 (Fake Karakura / Mugetsu): 'boss_aizen'
+     * @param {number} [wave]
+     * @returns {string|null}
+     */
+    getBossTypeForWave(wave) {
+      const w = Math.max(1, typeof wave === 'number' ? wave : this.currentWave);
+      if (w === 3) return 'menos';
+      if (w === 5) return 'boss_byakuya';
+      if (w === 7) return 'boss_ulquiorra';
+      if (w === 10 || (w > 10 && w % 5 === 0)) return 'boss_aizen';
+      return null;
     }
 
     /**
@@ -98,22 +116,15 @@
     }
 
     /**
-     * Selects enemy archetype based on current wave progression and story faction.
-     * Wave 1 is strictly 100% Crawlers.
+     * Selects a regular (non-boss) enemy archetype for the wave's story faction.
      * @param {number} [wave]
      * @returns {string}
      */
-    pickEnemyType(wave) {
+    pickRegularEnemyType(wave) {
       const w = Math.max(1, typeof wave === 'number' ? wave : this.currentWave);
 
       if (w === 1) {
         return 'crawler';
-      }
-
-      if (this.isBossWave(w) && !this.bossSpawned) {
-        // Spawn boss once per boss wave
-        this.bossSpawned = true;
-        return 'menos';
       }
 
       const faction = this.getFactionForWave(w);
@@ -122,34 +133,45 @@
       if (faction === 'shinigami') {
         if (w === 4) {
           return roll < 0.65 ? 'shinigami_swordsman' : 'shinigami_kido';
-        } else {
-          // Wave 5: Sōkyoku Hill duel
-          if (roll < 0.40) return 'shinigami_swordsman';
-          if (roll < 0.70) return 'shinigami_kido';
-          return 'shinigami_officer';
         }
+        if (roll < 0.40) return 'shinigami_swordsman';
+        if (roll < 0.70) return 'shinigami_kido';
+        return 'shinigami_officer';
       }
 
       if (faction === 'arrancar') {
         if (w === 6) {
           return roll < 0.60 ? 'arrancar_numeros' : 'arrancar_flyer';
-        } else {
-          // Waves 7-10: Las Noches & Fake Karakura
-          if (roll < 0.45) return 'arrancar_numeros';
-          if (roll < 0.75) return 'arrancar_flyer';
-          return 'arrancar_brute';
         }
+        if (roll < 0.45) return 'arrancar_numeros';
+        if (roll < 0.75) return 'arrancar_flyer';
+        return 'arrancar_brute';
       }
 
       // Default: Hollow Faction (Waves 1-3)
       if (w === 2) {
         return roll < 0.70 ? 'crawler' : 'flyer';
-      } else {
-        // Wave 3: Hollow Brutes accompany Menos Grande breach
-        if (roll < 0.50) return 'crawler';
-        if (roll < 0.80) return 'flyer';
-        return 'brute';
       }
+      if (roll < 0.50) return 'crawler';
+      if (roll < 0.80) return 'flyer';
+      return 'brute';
+    }
+
+    /**
+     * Selects enemy archetype based on current wave progression and story faction.
+     * Wave 1 is strictly 100% Crawlers.
+     * @param {number} [wave]
+     * @returns {string}
+     */
+    pickEnemyType(wave) {
+      const w = Math.max(1, typeof wave === 'number' ? wave : this.currentWave);
+
+      if (this.isBossWave(w) && !this.bossSpawned) {
+        this.bossSpawned = true;
+        return this.getBossTypeForWave(w) || 'menos';
+      }
+
+      return this.pickRegularEnemyType(w);
     }
 
     /**
@@ -198,11 +220,26 @@
       const interval = this.getSpawnInterval(this.currentWave);
 
       if (this.spawnedInWave < totalToSpawn) {
+        // Reserve final spawn slot of boss waves for a 1v1 Boss Duel after minions are cleared
+        const isFinalBossSlot = this.isBossWave(this.currentWave) && !this.bossSpawned && (this.spawnedInWave === totalToSpawn - 1);
+        if (isFinalBossSlot) {
+          if (aliveList.length === 0) {
+            this.spawnTimer = 0;
+            this.spawnedInWave++;
+            this.bossSpawned = true;
+            const bossType = this.getBossTypeForWave(this.currentWave) || 'menos';
+            if (typeof spawnCallback === 'function') {
+              spawnCallback(bossType);
+            }
+          }
+          return;
+        }
+
         this.spawnTimer += dt;
         if (this.spawnTimer >= interval && aliveList.length < aliveCap) {
           this.spawnTimer = 0;
           this.spawnedInWave++;
-          const type = this.pickEnemyType(this.currentWave);
+          const type = this.pickRegularEnemyType(this.currentWave);
           if (typeof spawnCallback === 'function') {
             spawnCallback(type);
           }

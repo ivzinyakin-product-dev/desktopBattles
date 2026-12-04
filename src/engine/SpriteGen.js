@@ -914,6 +914,242 @@
         '................',
         '................'
       ]
+    },
+
+    // 23. Boss: Byakuya Kuchiki - Senbonzakura Kageyoshi (32x32)
+    boss_byakuya: {
+      size: 32,
+      palette: {
+        '.': null,
+        'k': '#09090b',
+        'w': '#ffffff',
+        'f': '#fde68a',
+        's': '#e2e8f0',
+        'p': '#f472b6',
+        'l': '#fbcfe8',
+        'c': '#94a3b8'
+      },
+      rows: [
+        '................................',
+        '...p........................l...',
+        '............kkkkkkkk............',
+        '...........kwwkkkkwwk...........',
+        '..........kwwkkkkkkwwk..........',
+        '..........kkkkkkkkkkkk..........',
+        '.....l....kkkffffffkkk....p.....',
+        '..........kkfkffffkfkk..........',
+        '..........kkffffffffkk..........',
+        '...........kffffffffk...........',
+        '..........ssssssssssss..........',
+        '.........sswwsssssswwss.........',
+        '..p.....wwwsswwwwwwsswww.....l..',
+        '.......wwwwwwsssssswwwwww.......',
+        '......wwwwwwkwwwwwwkwwwwww......',
+        '.....wwwwwwkkwwwwwwkkwwwwww.....',
+        '.....wwwwwkkkwwwwwwkkkwwwww.....',
+        '....cwwwwkkkkwwwwwwkkkkwwww.....',
+        '...cwwww.kkkkwwwwwwkkkk.wwww....',
+        '..cwwww..kkkkkkkkkkkkkk..wwww...',
+        '.cwwww....kkkkkkkkkkkk....wwww..',
+        '..........kkkkkkkkkkkk..........',
+        '....p.....kkkkkkkkkkkk.....p....',
+        '..........kkkkk..kkkkk..........',
+        '..........kkkkk..kkkkk..........',
+        '...l......kkkkk..kkkkk......l...',
+        '..........kkkk....kkkk..........',
+        '..........wwww....wwww..........',
+        '..........kkkk....kkkk..........',
+        '.......p................l.......',
+        '................................',
+        '................................'
+      ]
+    },
+
+    // 24. Boss: Ulquiorra Cifer - Espada #4 Murcielago (32x32)
+    boss_ulquiorra: {
+      size: 32,
+      palette: {
+        '.': null,
+        'k': '#09090b',
+        'w': '#f8fafc',
+        'f': '#e2e8f0',
+        'g': '#10b981',
+        'e': '#34d399',
+        'd': '#064e3b'
+      },
+      rows: [
+        '................................',
+        '...kk......................kk...',
+        '..kkkk....................kkkk..',
+        '..kkkkk.....wwwwwwww.....kkkkk..',
+        '.kkkkkkk...wwwwwwwwww...kkkkkkk.',
+        '.kkkddddk.wwwkkkkkkwww.kddddkkk.',
+        '.kkkddddkkwwkkkkkkkkwwkkddddkkk.',
+        '.kkkddddkkwkffffffffkwkkddddkkk.',
+        '.kkkddddk.kffgffffgffk.kddddkkk.',
+        '..kkddddk.kffgffffgffk.kddddkk..',
+        '..kkdddd..kffffkkffffk..ddddkk..',
+        '...kkdd....kffffffffk....ddkk...',
+        '....kk.....wwwwkkwwww.....kk....',
+        '.........wwwwwwkkwwwwww.........',
+        '........wwwwwwwkkwwwwwww........',
+        '.......wwwwwwkkkkkkwwwwww.......',
+        '......wwwwww.kkkkkk.wwwwww......',
+        '.....wwwwww..kkkkkk..wwwwww.....',
+        '....ewwwww...kkkkkk...wwwwwe....',
+        '...ee.www....kkkkkk....www.ee...',
+        '..ee.........kkkkkk.........ee..',
+        '............kkkkkkkk............',
+        '............kkk..kkk............',
+        '...........kkkk..kkkk...........',
+        '...........kkkk..kkkk...........',
+        '...........kkkk..kkkk...........',
+        '...........wwww..wwww...........',
+        '...........kkkk..kkkk...........',
+        '................................',
+        '................................',
+        '................................',
+        '................................'
+      ]
+    },
+
+    // 25. Boss: Sosuke Aizen - Hogyoku Transcendent Form (32x32)
+    boss_aizen: {
+      size: 32,
+      palette: {
+        '.': null,
+        'w': '#ffffff',
+        's': '#e2e8f0',
+        'k': '#09090b',
+        'f': '#fef3c7',
+        'v': '#a855f7',
+        'c': '#c084fc',
+        'p': '#581c87'
+      },
+      rows: [
+        '..p..........................p..',
+        '.ppp........................ppp.',
+        '.ppww.......kkkkkkkk.......wwpp.',
+        '..pwww.....kkkkkkkkkk.....wwwp..',
+        '..ppwww...kkffffffffkk...wwwpp..',
+        '...ppwww..kffkffffkffk..wwwpp...',
+        '...pppwww.kffvffffvffk.wwwppp...',
+        '....pppwwwkffffffffffkwwwppp....',
+        '....ppppww.kffffffffk.wwpppp....',
+        '.....pppp..wwwwwwwwww..pppp.....',
+        '......pp..wwwwwwwwwwww..pp......',
+        '.........wwwwwvvvvwwwww.........',
+        '..ss....wwwwwvvccvvwwwww....ss..',
+        '.ssss..wwwwwwvvccvvwwwwww..ssss.',
+        '.sswwwww...wwwvvvvwww...wwwwwss.',
+        '..sswwww...wwwwwwwwww...wwwwss..',
+        '...sswww...wwwwwwwwww...wwwss...',
+        '....ssww...wwwwvvwwww...wwss....',
+        '.....ssw...wwwwwwwwww...wss.....',
+        '...........wwwwwwwwww...........',
+        '...........wwwwppwwww...........',
+        '...........wwww..wwww...........',
+        '...........wwww..wwww...........',
+        '...........wwww..wwww...........',
+        '..........wwwww..wwwww..........',
+        '..........wwwww..wwwww..........',
+        '..........vvvv....vvvv..........',
+        '.........cccccc..cccccc.........',
+        '................................',
+        '................................',
+        '................................',
+        '................................'
+      ]
+    },
+
+    // 26. Senbonzakura Petal Blade Projectile (16x16)
+    proj_petal: {
+      size: 16,
+      palette: {
+        '.': null,
+        'p': '#f472b6',
+        'l': '#fbcfe8',
+        'w': '#ffffff',
+        'r': '#be185d'
+      },
+      rows: [
+        '................',
+        '........pp......',
+        '......ppllp.....',
+        '.....plwwwlp....',
+        '....plwwwwwp....',
+        '...ppwwwwwwp....',
+        '..rppwwwwwpp....',
+        '..rppwwwwpp.....',
+        '...rppwwpp......',
+        '....rrppr.......',
+        '.....rrr........',
+        '................',
+        '................',
+        '................',
+        '................',
+        '................'
+      ]
+    },
+
+    // 27. Lanza del Relampago Emerald Javelin Projectile (16x16)
+    proj_lanza: {
+      size: 16,
+      palette: {
+        '.': null,
+        'g': '#10b981',
+        'e': '#34d399',
+        'w': '#ffffff',
+        'd': '#065f46'
+      },
+      rows: [
+        '.......gg.......',
+        '......gwwg......',
+        '.....gewwwe.....',
+        '.....gewwweg....',
+        '....ggewwwegg...',
+        '...dgewwwwwegd..',
+        '......ewwwe.....',
+        '......gwwg......',
+        '......gwwg......',
+        '......geeg......',
+        '......geeg......',
+        '......dggd......',
+        '.......gg.......',
+        '.......dd.......',
+        '................',
+        '................'
+      ]
+    },
+
+    // 28. Hado #90 Kurohitsugi Gravity Orb Projectile (16x16)
+    proj_kurohitsugi: {
+      size: 16,
+      palette: {
+        '.': null,
+        'k': '#09090b',
+        'v': '#7e22ce',
+        'c': '#c084fc',
+        'w': '#ffffff'
+      },
+      rows: [
+        '.....cccccc.....',
+        '...ccvvvvvvcc...',
+        '..cvvvkkkkvvvc..',
+        '.cvvkkkkkkkkvvc.',
+        '.cvkkkkkkkkkkvc.',
+        'cvvkkkkwwkkkkvvc',
+        'cvkkkkwwwwkkkkvc',
+        'cvkkkkwwwwkkkkvc',
+        'cvvkkkkwwkkkkvvc',
+        '.cvkkkkkkkkkkvc.',
+        '.cvvkkkkkkkkvvc.',
+        '..cvvvkkkkvvvc..',
+        '...ccvvvvvvcc...',
+        '.....cccccc.....',
+        '................',
+        '................'
+      ]
     }
   };
 

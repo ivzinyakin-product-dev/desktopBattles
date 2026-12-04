@@ -255,15 +255,35 @@
         enemy = Enemy.createBrute ? Enemy.createBrute(spawnX, spawnY) : new Enemy('brute', spawnX, spawnY);
       } else if (type === 'menos') {
         enemy = Enemy.createMenos ? Enemy.createMenos(spawnX, spawnY) : new Enemy('menos', spawnX, spawnY);
+      } else if (type === 'boss_byakuya' && Enemy.createByakuya) {
+        enemy = Enemy.createByakuya(spawnX, spawnY);
+      } else if (type === 'boss_ulquiorra' && Enemy.createUlquiorra) {
+        enemy = Enemy.createUlquiorra(spawnX, spawnY);
+      } else if (type === 'boss_aizen' && Enemy.createAizen) {
+        enemy = Enemy.createAizen(spawnX, spawnY);
       } else {
         enemy = new Enemy(type || 'crawler', spawnX, spawnY);
       }
 
       enemy.audio = this.audio;
+      enemy.audioSynth = this.audio;
       enemy.camera = this.camera;
       enemy.particleSystem = this.particles;
+      enemy.game = this;
 
       this.enemies.push(enemy);
+
+      if (enemy.isBoss) {
+        if (this.audio && typeof this.audio.playBossIntro === 'function') {
+          this.audio.playBossIntro(enemy.type);
+        }
+        if (this.camera && typeof this.camera.addTrauma === 'function') {
+          this.camera.addTrauma(0.25);
+        }
+        const label = enemy.bossName || 'BOSS';
+        const color = enemy.accentColor || '#ff0033';
+        this.addFloatingText(640, 220, `WARNING // ${label} APPROACHES!`, color, 24);
+      }
     }
 
     /**
@@ -501,7 +521,9 @@
             const swingVel = { x: Math.cos(cutAngle) * this.katana.speed, y: Math.sin(cutAngle) * this.katana.speed };
 
             // Check enemy hit response
-            const hitResult = enemy.onHit(50, cutNormal, cutAngle, this.katana.speed);
+            const hitResult = enemy.onHit(50, cutNormal, cutAngle, this.katana.speed, {
+              isForcedSlash: this.katana.isForcedSlashing
+            });
 
             if (enemy.isDead || hitResult.bisect) {
               // Bisection Slicing Execution
@@ -510,13 +532,18 @@
                 this.debris.push(...halves);
               }
 
-              this.particles.spawnEmbers(enemy.x, enemy.y, 14, cutAngle, '#ff0033');
+              this.particles.spawnEmbers(enemy.x, enemy.y, 14, cutAngle, enemy.accentColor || '#ff0033');
               this.particles.spawnShards(enemy.x, enemy.y, 6, cutAngle);
-              this.camera.addTrauma(enemy.type === 'menos' ? 0.5 : 0.12);
+              this.camera.addTrauma(enemy.isBoss ? 0.5 : 0.12);
               this.audio.playHollowDeath(enemy.type);
 
               const pts = this.scores.addScore(enemy.type);
-              if (this.scores.combo > 1) {
+              if (enemy.isMirage) {
+                this.addFloatingText(enemy.x, enemy.y - 16, `ILLUSION SHATTERED! +${pts}`, '#c084fc', 15);
+              } else if (enemy.isBoss) {
+                this.addFloatingText(enemy.x, enemy.y - 24, `${enemy.bossName || 'BOSS'} SLAIN! +${pts}`, '#facc15', 22);
+                this._purgeMirages();
+              } else if (this.scores.combo > 1) {
                 this.addFloatingText(enemy.x, enemy.y - 12, `+${pts} COMBO x${this.scores.combo}!`, '#ff0033', 15);
               } else {
                 this.addFloatingText(enemy.x, enemy.y - 12, `SLASH! +${pts}`, '#ffffff', 14);
@@ -524,12 +551,16 @@
 
               cleaveCount++;
               this.enemies.splice(i, 1);
-            } else {
-              // Carapace ricochet
+            } else if (hitResult.ricochet) {
+              // Carapace / Guard ricochet
               this.audio.playClash();
               this.particles.spawnEmbers(enemy.x, enemy.y, 8, cutAngle, '#ffffff');
               this.camera.addTrauma(0.08);
               this.addFloatingText(enemy.x, enemy.y - 10, 'BLOCKED! SWING FASTER!', '#a1a1aa', 12);
+            } else {
+              // Non-lethal boss/armored hit feedback
+              this.particles.spawnEmbers(enemy.x, enemy.y, 8, cutAngle, enemy.accentColor || '#ff0033');
+              this.camera.addTrauma(0.05);
             }
           }
         }
@@ -554,17 +585,23 @@
             const cutAngle = Math.atan2(wave.vy, wave.vx);
             const cutNormal = { x: -Math.sin(cutAngle), y: Math.cos(cutAngle) };
             const swingVel = { x: wave.vx, y: wave.vy };
+            const waveDmg = typeof wave.damage === 'number' ? wave.damage : 75;
 
-            const hitResult = enemy.onHit(75, cutNormal, cutAngle, 820);
+            const hitResult = enemy.onHit(waveDmg, cutNormal, cutAngle, 820, { isGetsugaWave: true });
             if (enemy.isDead || hitResult.bisect) {
               const halves = Slicer.sliceEnemy(enemy, { x: enemy.x, y: enemy.y }, cutAngle, 820, swingVel);
               if (Array.isArray(halves)) {
                 this.debris.push(...halves);
               }
-              this.particles.spawnEmbers(enemy.x, enemy.y, 16, cutAngle, '#000000');
+              this.particles.spawnEmbers(enemy.x, enemy.y, 16, cutAngle, wave.auraColor || '#000000');
               this.particles.spawnSmoke(enemy.x, enemy.y, 8, '#0a0a0c');
               const pts = this.scores.addScore(enemy.type);
-              this.addFloatingText(enemy.x, enemy.y - 12, `GETSUGA! +${pts}`, '#00e5ff', 16);
+              if (enemy.isBoss) {
+                this.addFloatingText(enemy.x, enemy.y - 24, `${enemy.bossName || 'BOSS'} SLAIN! +${pts}`, '#facc15', 22);
+                this._purgeMirages();
+              } else {
+                this.addFloatingText(enemy.x, enemy.y - 12, `GETSUGA! +${pts}`, '#00e5ff', 16);
+              }
               this.audio.playHollowDeath(enemy.type);
               this.enemies.splice(eIdx, 1);
             }
@@ -572,17 +609,19 @@
         }
       }
 
-      // Check Cero Beam deflection against Menos Grande
+      // Check energy beam deflection against any beam-wielding Boss (Menos, Ulquiorra, Aizen)
       for (let i = 0; i < this.enemies.length; i++) {
         const enemy = this.enemies[i];
-        if (enemy && enemy.type === 'menos' && (enemy.state === 'CERO' || enemy.state === 'FIRE')) {
-          if (this.katana.canDeflectCero()) {
-            if (enemy.checkBladeDeflection && enemy.checkBladeDeflection(this.katana)) {
-              this.audio.playClash();
-              this.camera.addTrauma(0.35);
-              this.particles.spawnEmbers(this.katana.hilt.x, this.katana.hilt.y, 30, 0, '#ffffff');
-              this.addFloatingText(this.katana.hilt.x, this.katana.hilt.y - 30, 'CERO DEFLECTED!', '#00e5ff', 20);
-            }
+        const beamActive = enemy && (
+          (typeof enemy.isCeroActive === 'function' && enemy.isCeroActive()) ||
+          (enemy.type === 'menos' && (enemy.state === 'CERO' || enemy.state === 'FIRE'))
+        );
+        if (beamActive && this.katana.canDeflectCero()) {
+          if (enemy.checkBladeDeflection && enemy.checkBladeDeflection(this.katana)) {
+            this.audio.playClash();
+            this.camera.addTrauma(0.35);
+            this.particles.spawnEmbers(this.katana.hilt.x, this.katana.hilt.y, 30, 0, '#ffffff');
+            this.addFloatingText(this.katana.hilt.x, this.katana.hilt.y - 30, 'BEAM DEFLECTED!', '#00e5ff', 20);
           }
         }
       }
@@ -616,10 +655,34 @@
 
         // Update enemy AI position
         const updateRes = enemy.update(dt, altarPos, this.katana);
-        if (updateRes && updateRes.spawnProjectile && EnemyProjectile) {
-          const sp = updateRes.spawnProjectile;
-          const proj = new EnemyProjectile(sp.x, sp.y, sp.targetX, sp.targetY, sp.type, { particleSystem: this.particles });
-          this.enemyProjectiles.push(proj);
+        if (updateRes) {
+          if (updateRes.spawnProjectile && EnemyProjectile) {
+            const sp = updateRes.spawnProjectile;
+            this.enemyProjectiles.push(new EnemyProjectile(sp.x, sp.y, sp.targetX, sp.targetY, sp.type, {
+              particleSystem: this.particles,
+              angleOffset: sp.angleOffset
+            }));
+          }
+          if (Array.isArray(updateRes.spawnProjectiles) && EnemyProjectile) {
+            for (let k = 0; k < updateRes.spawnProjectiles.length; k++) {
+              const sp = updateRes.spawnProjectiles[k];
+              this.enemyProjectiles.push(new EnemyProjectile(sp.x, sp.y, sp.targetX, sp.targetY, sp.type, {
+                particleSystem: this.particles,
+                angleOffset: sp.angleOffset
+              }));
+            }
+          }
+          if (Array.isArray(updateRes.spawnEnemies)) {
+            for (let k = 0; k < updateRes.spawnEnemies.length; k++) {
+              const spawned = updateRes.spawnEnemies[k];
+              if (spawned) this.enemies.push(spawned);
+            }
+          }
+          if (updateRes.type === 'cero' && updateRes.damage > 0) {
+            totalBatchDamage += updateRes.damage;
+            this.audio.playAltarHit();
+            this.addFloatingText(altarPos.x, altarPos.y - 24, `-${updateRes.damage} BEAM HIT!`, '#ef4444', 18);
+          }
         }
 
         // Check if enemy touched Soul Altar
@@ -671,24 +734,26 @@
         // Blade slice deflection
         if (isSlashing && bladeQuad && bladeQuad.intersectsCircle({ x: p.x, y: p.y }, p.radius)) {
           p.isDead = true;
-          const sparkColor = (p.type === 'shakkaho') ? '#ef4444' : '#10b981';
+          const sparkColor = p.color || ((p.type === 'shakkaho') ? '#ef4444' : '#10b981');
+          const pts = p.scoreValue || 50;
           this.particles.spawnEmbers(p.x, p.y, 10, 0, sparkColor);
           this.audio.playClash();
-          this.scores.score += 50;
-          this.addFloatingText(p.x, p.y - 12, 'DEFLECTED! +50', '#38bdf8', 14);
+          this.scores.score += pts;
+          this.addFloatingText(p.x, p.y - 12, `DEFLECTED! +${pts}`, '#38bdf8', 14);
           this.enemyProjectiles.splice(i, 1);
           continue;
         }
 
-        // Kuroi Getsuga wave collision
+        // Getsuga wave collision
         for (let j = 0; j < getsugaWaves.length; j++) {
           const wave = getsugaWaves[j];
           if (wave && !wave.isDead && typeof wave.intersectsCircle === 'function') {
             if (wave.intersectsCircle({ x: p.x, y: p.y }, p.radius)) {
               p.isDead = true;
+              const pts = p.scoreValue || 50;
               this.particles.spawnEmbers(p.x, p.y, 10, 0, '#ffffff');
-              this.scores.score += 50;
-              this.addFloatingText(p.x, p.y - 12, 'OBLITERATED! +50', '#ff0033', 14);
+              this.scores.score += pts;
+              this.addFloatingText(p.x, p.y - 12, `OBLITERATED! +${pts}`, '#ff0033', 14);
               this.enemyProjectiles.splice(i, 1);
               break;
             }
@@ -858,6 +923,67 @@
     }
 
     /**
+     * Dissolves any active illusion mirages once the real boss is defeated.
+     * @private
+     */
+    _purgeMirages() {
+      for (let i = this.enemies.length - 1; i >= 0; i--) {
+        const e = this.enemies[i];
+        if (e && e.isMirage) {
+          this.particles.spawnSmoke(e.x, e.y, 10, '#a855f7');
+          this.enemies.splice(i, 1);
+        }
+      }
+    }
+
+    /**
+     * Draws cinematic top-center Boss Duel health bar when an active boss is present.
+     * @private
+     */
+    _drawBossHUD(ctx) {
+      let boss = null;
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
+        if (e && e.isBoss && !e.isMirage && !e.isDead) {
+          boss = e;
+          break;
+        }
+      }
+      if (!boss) return;
+
+      const barW = 500;
+      const barH = 14;
+      const barX = 640 - barW / 2;
+      const barY = 82;
+      const ratio = Math.max(0, Math.min(1, boss.hp / (boss.maxHp || 1)));
+      const accent = boss.accentColor || '#ff0033';
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 13px "Courier New", monospace';
+      ctx.fillStyle = accent;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 8;
+      const title = boss.bossTitle ? `${boss.bossName}  —  ${boss.bossTitle}` : (boss.bossName || 'BOSS');
+      ctx.fillText(title, 640, barY - 6);
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.9)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      ctx.fillStyle = accent;
+      ctx.fillRect(barX + 2, barY + 2, (barW - 4) * ratio, barH - 4);
+
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${Math.ceil(boss.hp)} / ${boss.maxHp}`, 640, barY + 11);
+      ctx.restore();
+    }
+
+    /**
      * Draws Bleach-themed arcade HUD overlay.
      * @private
      */
@@ -899,6 +1025,9 @@
       ctx.font = '12px "Courier New", monospace';
       ctx.fillStyle = '#a1a1aa';
       ctx.fillText(`ENEMIES REMAINING: ${remaining}`, 640, 56);
+
+      // Top Center Boss Duel HP Bar
+      this._drawBossHUD(ctx);
 
       // Top Right: Score & High Score
       ctx.textAlign = 'right';

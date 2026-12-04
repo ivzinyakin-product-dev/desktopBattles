@@ -25,6 +25,9 @@
     FLYER: 'flyer',
     BRUTE: 'brute',
     MENOS: 'menos',
+    BOSS_BYAKUYA: 'boss_byakuya',
+    BOSS_ULQUIORRA: 'boss_ulquiorra',
+    BOSS_AIZEN: 'boss_aizen',
     SHINIGAMI_SWORDSMAN: 'shinigami_swordsman',
     SHINIGAMI_KIDO: 'shinigami_kido',
     SHINIGAMI_OFFICER: 'shinigami_officer',
@@ -165,11 +168,21 @@
      * @param {Object} [options={}] - Additional options (particleSystem, audioSynth, camera, etc.)
      */
     constructor(type = 'crawler', x = 0, y = 0, options = {}) {
-      if (type.toLowerCase() === ENEMY_TYPES.MENOS) {
+      const lowerType = (type || 'crawler').toLowerCase();
+      if (lowerType === ENEMY_TYPES.MENOS) {
         return new MenosGrande(x, y, options);
       }
+      if (lowerType === ENEMY_TYPES.BOSS_BYAKUYA) {
+        return new ByakuyaBoss(x, y, options);
+      }
+      if (lowerType === ENEMY_TYPES.BOSS_ULQUIORRA) {
+        return new UlquiorraBoss(x, y, options);
+      }
+      if (lowerType === ENEMY_TYPES.BOSS_AIZEN) {
+        return new AizenBoss(x, y, options);
+      }
 
-      this.type = type.toLowerCase();
+      this.type = lowerType;
       const cfg = ENEMY_CONFIGS[this.type] || ENEMY_CONFIGS.crawler;
 
       // Position & Spatial Orientation
@@ -287,6 +300,18 @@
 
     static createMenos(x, y, options) {
       return new MenosGrande(x, y, options);
+    }
+
+    static createByakuya(x, y, options) {
+      return new ByakuyaBoss(x, y, options);
+    }
+
+    static createUlquiorra(x, y, options) {
+      return new UlquiorraBoss(x, y, options);
+    }
+
+    static createAizen(x, y, options) {
+      return new AizenBoss(x, y, options);
     }
 
     static createShinigamiSwordsman(x, y, options) {
@@ -940,6 +965,9 @@
     constructor(x = 0, y = 0, options = {}) {
       this.type = 'menos';
       this.isBoss = true;
+      this.bossName = 'MENOS GRANDE';
+      this.bossTitle = 'GILLIAN // RUKONGAI BREACH';
+      this.accentColor = '#ff0033';
       this.x = typeof x === 'number' && !Number.isNaN(x) ? x : 0;
       this.y = typeof y === 'number' && !Number.isNaN(y) ? y : 0;
       this.vx = 0;
@@ -1568,30 +1596,776 @@
   }
 
   /**
-   * EnemyProjectile: Hadō #31 Shakkahō & Arrancar Bala projectiles.
+   * Shared Base Class for Story Duel Bosses (Byakuya, Ulquiorra, Aizen, Mirages)
+   */
+  class StoryBoss {
+    constructor(type, x = 0, y = 0, cfg = {}, options = {}) {
+      this.type = type;
+      this.isBoss = cfg.isBoss !== undefined ? cfg.isBoss : true;
+      this.isMirage = Boolean(cfg.isMirage);
+      this.bossName = cfg.bossName || type.toUpperCase();
+      this.bossTitle = cfg.bossTitle || '';
+      this.accentColor = cfg.accentColor || '#ffffff';
+      this.faction = cfg.faction || 'shinigami';
+
+      this.x = Number.isFinite(x) ? x : 0;
+      this.y = Number.isFinite(y) ? y : 0;
+      this.vx = 0;
+      this.vy = 0;
+
+      this.hp = cfg.hp || 700;
+      this.maxHp = this.hp;
+      this.speed = cfg.speed || 75;
+      this.radius = cfg.radius || 40;
+      this.standoffDist = cfg.standoffDist || 260;
+      this.altarDamage = cfg.altarDamage || 25;
+      this.damage = this.altarDamage;
+      this.scoreValue = cfg.scoreValue || 2500;
+
+      // Armor / Parry threshold (0 = no parry)
+      this.ricochetSpeedThreshold = cfg.ricochetSpeedThreshold || 0;
+      this.chipDamage = cfg.chipDamage || 15;
+      this.armorBroken = this.ricochetSpeedThreshold <= 0;
+
+      this.spriteKey = cfg.spriteKey || type;
+      this.spriteSize = 32;
+      this.spriteScale = cfg.spriteScale || 3; // 96x96px
+
+      this.phase = 1;
+      this.isDead = false;
+      this.bisected = false;
+      this.stunTimer = 0;
+      this.hitFlashTimer = 0;
+      this.aimAngle = 0;
+      this.orbitDir = Math.random() < 0.5 ? 1 : -1;
+      this.orbitAngle = Math.atan2(this.y - 360, this.x - 640);
+
+      // Shared Beam Engine (Cero Oscuras / Fragor)
+      this.beamState = 'IDLE'; // 'IDLE' | 'CHARGE' | 'CERO'
+      this.beamChargeDuration = cfg.beamChargeDuration || 1.8;
+      this.beamChargeTimer = 0;
+      this.beamDuration = cfg.beamDuration || 1.1;
+      this.beamTimer = 0;
+      this.beamWidth = cfg.beamWidth || 44;
+      this.beamDamage = cfg.beamDamage || 32;
+      this.beamColor = cfg.beamColor || this.accentColor;
+      this.isDeflected = false;
+      this.deflectedAngle = 0;
+      this.beamDamageDealt = false;
+      this.stunDuration = 1.5;
+
+      this.camera = options.camera || null;
+      this.particleSystem = options.particleSystem || (global.TZ && global.TZ.defaultParticleSystem) || null;
+      this.audio = options.audio || options.audioSynth || (global.TZ && global.TZ.defaultAudioSynth) || null;
+      this.audioSynth = this.audio;
+      this.game = options.game || null;
+    }
+
+    isChargingCero() {
+      return this.beamState === 'CHARGE' && this.beamChargeTimer > 0;
+    }
+
+    isCeroActive() {
+      return this.beamState === 'CERO' && this.beamTimer > 0;
+    }
+
+    getCeroDamage() {
+      return this.isDeflected ? 0 : this.beamDamage;
+    }
+
+    _approachAndOrbit(dt, altarPos) {
+      const ax = altarPos.x || 640;
+      const ay = altarPos.y || 360;
+      const dx = ax - this.x;
+      const dy = ay - this.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      this.aimAngle = Math.atan2(dy, dx);
+
+      if (dist > this.standoffDist + 16) {
+        // Approach quickly from perimeter into duel range
+        const enterSpeed = this.speed * 2.2;
+        this.vx = (dx / dist) * enterSpeed;
+        this.vy = (dy / dist) * enterSpeed;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.orbitAngle = Math.atan2(this.y - ay, this.x - ax);
+      } else {
+        // Smooth angular orbit at standoff distance
+        const angVel = (this.speed / this.standoffDist) * this.orbitDir;
+        this.orbitAngle += angVel * dt;
+        const targetX = ax + Math.cos(this.orbitAngle) * this.standoffDist;
+        const targetY = ay + Math.sin(this.orbitAngle) * this.standoffDist;
+        this.vx = (targetX - this.x) / Math.max(dt, 1e-4);
+        this.vy = (targetY - this.y) / Math.max(dt, 1e-4);
+        this.x = Math.max(110, Math.min(1170, targetX));
+        this.y = Math.max(100, Math.min(620, targetY));
+      }
+    }
+
+    teleportFlash(newAngle, dist = this.standoffDist, color = this.accentColor) {
+      const ps = this.particleSystem;
+      if (ps && typeof ps.spawnEmbers === 'function') {
+        ps.spawnEmbers(this.x, this.y, 16, 0, color);
+      }
+      this.orbitAngle = newAngle;
+      this.x = Math.max(110, Math.min(1170, 640 + Math.cos(newAngle) * dist));
+      this.y = Math.max(100, Math.min(620, 360 + Math.sin(newAngle) * dist));
+      this.aimAngle = Math.atan2(360 - this.y, 640 - this.x);
+      if (ps && typeof ps.spawnEmbers === 'function') {
+        ps.spawnEmbers(this.x, this.y, 20, this.aimAngle, color);
+      }
+    }
+
+    startBeamCharge() {
+      this.beamState = 'CHARGE';
+      this.beamChargeTimer = this.beamChargeDuration;
+      this.isDeflected = false;
+      this.beamDamageDealt = false;
+      const aud = this.audio || this.audioSynth;
+      if (aud && typeof aud.playCeroCharge === 'function') {
+        aud.playCeroCharge();
+      }
+    }
+
+    _updateBeam(dt, altarPos, katana) {
+      if (this.beamState === 'CHARGE') {
+        this.beamChargeTimer -= dt;
+        if (this.beamChargeTimer <= 0) {
+          this.beamState = 'CERO';
+          this.beamTimer = this.beamDuration;
+          const aud = this.audio || this.audioSynth;
+          if (aud && typeof aud.playBossSkill === 'function') {
+            aud.playBossSkill(this.type === 'boss_aizen' ? 'fragor' : 'lanza');
+          } else if (aud && typeof aud.playCeroBlast === 'function') {
+            aud.playCeroBlast();
+          }
+          if (this.camera && typeof this.camera.addTrauma === 'function') {
+            this.camera.addTrauma(0.22);
+          }
+        }
+        return null;
+      }
+
+      if (this.beamState === 'CERO') {
+        this.beamTimer -= dt;
+        if (katana && !this.isDeflected) {
+          this.checkBladeDeflection(katana);
+          if (katana.projectiles && katana.projectiles.length > 0) {
+            for (let i = 0; i < katana.projectiles.length; i++) {
+              if (this.checkProjectileDeflection(katana.projectiles[i])) break;
+            }
+          }
+        }
+        if (!this.isDeflected && !this.beamDamageDealt) {
+          if (this.checkBeamIntersectsCircle(altarPos.x || 640, altarPos.y || 360, 36)) {
+            this.beamDamageDealt = true;
+            return { type: 'cero', damage: this.getCeroDamage(), source: this };
+          }
+        }
+        if (this.beamTimer <= 0) {
+          this.beamState = 'IDLE';
+          this.isDeflected = false;
+          this.beamDamageDealt = false;
+        }
+      }
+      return null;
+    }
+
+    deflectCero(clashPoint = null, katana = null) {
+      this.isDeflected = true;
+      this.stunTimer = this.stunDuration;
+      this.beamState = 'IDLE';
+      this.beamTimer = 0;
+      this.deflectedAngle = this.aimAngle - Math.PI / 4;
+
+      const pt = clashPoint || { x: (this.x + 640) * 0.5, y: (this.y + 360) * 0.5 };
+      const cam = (katana && katana.camera) || this.camera;
+      if (cam && typeof cam.addTrauma === 'function') cam.addTrauma(0.4);
+
+      const ps = (katana && katana.particleSystem) || this.particleSystem;
+      if (ps && typeof ps.spawnEmbers === 'function') {
+        ps.spawnEmbers(pt.x, pt.y, 28, this.aimAngle + Math.PI, this.beamColor, 2.0);
+        ps.spawnEmbers(pt.x, pt.y, 14, 0, '#ffffff', 1.6);
+      }
+      const aud = (katana && (katana.audio || katana.audioSynth)) || this.audio || this.audioSynth;
+      if (aud && typeof aud.playClash === 'function') aud.playClash();
+    }
+
+    checkBeamIntersectsCircle(cx, cy, rad) {
+      const originX = this.x + Math.cos(this.aimAngle) * 20;
+      const originY = this.y + Math.sin(this.aimAngle) * 20;
+      const beamAngle = this.isDeflected ? this.deflectedAngle : this.aimAngle;
+      const dirX = Math.cos(beamAngle);
+      const dirY = Math.sin(beamAngle);
+      const halfWidth = this.beamWidth / 2;
+
+      const vx = cx - originX;
+      const vy = cy - originY;
+      const proj = vx * dirX + vy * dirY;
+      if (proj < -rad || proj > 1600 + rad) return false;
+      const perpDist = Math.abs(vx * (-dirY) + vy * dirX);
+      return perpDist <= halfWidth + rad;
+    }
+
+    checkBladeDeflection(katana) {
+      if (!this.isCeroActive() || this.isDeflected || !katana) return false;
+      const hilt = katana.hilt || { x: 0, y: 0 };
+      const tip = katana.tip || { x: 0, y: 0 };
+
+      let hitPt = null;
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        const px = hilt.x + t * (tip.x - hilt.x);
+        const py = hilt.y + t * (tip.y - hilt.y);
+        if (this.checkBeamIntersectsCircle(px, py, 8)) {
+          hitPt = { x: px, y: py };
+          break;
+        }
+      }
+      if (!hitPt) return false;
+
+      const canDeflect = typeof katana.canDeflectCero === 'function'
+        ? katana.canDeflectCero()
+        : (katana.isForcedSlashing || (katana.speed >= 450));
+      if (canDeflect) {
+        this.deflectCero(hitPt, katana);
+        return true;
+      }
+      return false;
+    }
+
+    checkProjectileDeflection(projectile) {
+      if (!this.isCeroActive() || this.isDeflected || !projectile || projectile.isDead) return false;
+      const rad = typeof projectile.radius === 'number' ? projectile.radius : 42;
+      if (this.checkBeamIntersectsCircle(projectile.x, projectile.y, rad)) {
+        this.deflectCero({ x: projectile.x, y: projectile.y });
+        projectile.isDead = true;
+        return true;
+      }
+      return false;
+    }
+
+    onHit(damage, cutNormal = { x: 0, y: 1 }, cutAngle = 0, swingSpeed = 500, options = {}) {
+      if (this.isDead) {
+        return { bisect: false, dead: true, damageDealt: 0, isBoss: this.isBoss };
+      }
+
+      // Guard / Hierro parry for slow casual swings unless armor broken, Senka, or Getsuga
+      if (!this.armorBroken && this.ricochetSpeedThreshold > 0) {
+        if (swingSpeed < this.ricochetSpeedThreshold && !options.isForcedSlash && !options.isGetsugaWave) {
+          this.hp = Math.max(1, this.hp - this.chipDamage);
+          this.hitFlashTimer = 0.08;
+          const aud = this.audio || this.audioSynth;
+          if (aud && typeof aud.playClash === 'function') aud.playClash();
+          if (this.particleSystem && typeof this.particleSystem.spawnEmbers === 'function') {
+            this.particleSystem.spawnEmbers(this.x, this.y, 10, cutAngle, '#ffffff');
+          }
+          return { ricochet: true, cracked: false, bisect: false, damageDealt: this.chipDamage, hp: this.hp, isBoss: this.isBoss };
+        }
+        // Crack guard / Hierro on strong strike
+        this.armorBroken = true;
+        this.stunTimer = Math.max(this.stunTimer, 0.7);
+      }
+
+      this.hp -= damage;
+      this.hitFlashTimer = 0.1;
+
+      if (typeof this._onPhaseCheck === 'function') {
+        this._onPhaseCheck();
+      }
+
+      if (this.hp <= 0) {
+        this.hp = 0;
+        this.isDead = true;
+        this.bisected = true;
+
+        const cam = options.camera || this.camera;
+        if (cam && typeof cam.addTrauma === 'function') {
+          cam.addTrauma(this.isMirage ? 0.1 : 0.5);
+        }
+        const ps = options.particleSystem || this.particleSystem;
+        if (ps) {
+          if (typeof ps.spawnEmbers === 'function') {
+            ps.spawnEmbers(this.x, this.y, this.isMirage ? 16 : 55, cutAngle, this.accentColor, 2.2);
+          }
+          if (typeof ps.spawnSmoke === 'function') {
+            ps.spawnSmoke(this.x, this.y, this.isMirage ? 10 : 22, '#18181b');
+          }
+          if (!this.isMirage && typeof ps.spawnShards === 'function') {
+            ps.spawnShards(this.x, this.y, 18);
+          }
+        }
+        const aud = this.audio || this.audioSynth;
+        if (aud && typeof aud.playHollowDeath === 'function') {
+          aud.playHollowDeath(this.type);
+        }
+
+        return { bisect: true, dead: true, damageDealt: damage, isBoss: this.isBoss, isMirage: this.isMirage };
+      }
+
+      return { bisect: false, dead: false, damageDealt: damage, isBoss: this.isBoss, isMirage: this.isMirage };
+    }
+
+    intersectsCircle(x, y, r) {
+      if (this.isDead) return false;
+      const dx = this.x - x;
+      const dy = this.y - y;
+      const radSum = this.radius + r;
+      return (dx * dx + dy * dy) <= (radSum * radSum);
+    }
+
+    intersectsSweptQuad(sweptQuad) {
+      if (this.isDead || !sweptQuad) return false;
+      if (typeof sweptQuad.intersectsCircle === 'function') {
+        return sweptQuad.intersectsCircle({ x: this.x, y: this.y }, this.radius);
+      }
+      return false;
+    }
+
+    draw(ctx) {
+      if (!ctx || this.isDead) return;
+
+      let drawX = this.x;
+      let drawY = this.y;
+      if (this.stunTimer > 0) {
+        drawX += (Math.random() - 0.5) * 4;
+        drawY += (Math.random() - 0.5) * 4;
+      }
+
+      // 1. Telegraph Laser during CHARGE state
+      if (this.isChargingCero()) {
+        ctx.save();
+        const originX = drawX + Math.cos(this.aimAngle) * 20;
+        const originY = drawY + Math.sin(this.aimAngle) * 20;
+        const endX = originX + Math.cos(this.aimAngle) * 1600;
+        const endY = originY + Math.sin(this.aimAngle) * 1600;
+        ctx.strokeStyle = this.beamColor;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Active Beam during CERO state
+      if (this.isCeroActive()) {
+        ctx.save();
+        const originX = drawX + Math.cos(this.aimAngle) * 20;
+        const originY = drawY + Math.sin(this.aimAngle) * 20;
+        const beamAngle = this.isDeflected ? this.deflectedAngle : this.aimAngle;
+        const endX = originX + Math.cos(beamAngle) * 1600;
+        const endY = originY + Math.sin(beamAngle) * 1600;
+
+        ctx.globalCompositeOperation = 'screen';
+        ctx.strokeStyle = this.beamColor;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = this.beamWidth;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Boss Pixel Sprite
+      ctx.save();
+      if (this.isMirage) {
+        ctx.globalAlpha = 0.55;
+      }
+      ctx.shadowColor = this.hitFlashTimer > 0 ? '#ffffff' : this.accentColor;
+      ctx.shadowBlur = this.phase > 1 ? 18 : 10;
+
+      let sprite = null;
+      if (SpriteGen && typeof SpriteGen.getSprite === 'function') {
+        try { sprite = SpriteGen.getSprite(this.spriteKey, this.spriteScale); } catch (e) { sprite = null; }
+      }
+
+      const renderSize = this.spriteSize * this.spriteScale; // 96px
+      const halfRender = renderSize / 2;
+
+      if (sprite && typeof ctx.drawImage === 'function') {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, drawX - halfRender, drawY - halfRender, renderSize, renderSize);
+      } else {
+        ctx.fillStyle = this.accentColor;
+        ctx.beginPath();
+        if (typeof ctx.arc === 'function') {
+          ctx.arc(drawX, drawY, this.radius, 0, Math.PI * 2);
+        } else if (typeof ctx.rect === 'function') {
+          ctx.rect(drawX - this.radius, drawY - this.radius, this.radius * 2, this.radius * 2);
+        }
+        ctx.fill();
+      }
+
+      // 4. Overhead HP bar for real boss
+      if (!this.isMirage && typeof ctx.fillRect === 'function') {
+        const barW = 84;
+        const barH = 6;
+        const barX = drawX - barW / 2;
+        const barY = drawY - this.radius - 14;
+        const hpRatio = Math.max(0, Math.min(1.0, this.hp / this.maxHp));
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+        ctx.fillStyle = '#27272a';
+        ctx.fillRect(barX, barY, barW, barH);
+        ctx.fillStyle = this.accentColor;
+        ctx.fillRect(barX, barY, barW * hpRatio, barH);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Wave 5 Boss: Byakuya Kuchiki (Senbonzakura Kageyoshi)
+   */
+  class ByakuyaBoss extends StoryBoss {
+    constructor(x = 0, y = 0, options = {}) {
+      super('boss_byakuya', x, y, {
+        bossName: 'BYAKUYA KUCHIKI',
+        bossTitle: 'CAPTAIN // SENBONZAKURA KAGEYOSHI',
+        accentColor: '#f472b6',
+        faction: 'shinigami',
+        hp: 720,
+        speed: 75,
+        radius: 40,
+        standoffDist: 260,
+        altarDamage: 24,
+        scoreValue: 2500,
+        ricochetSpeedThreshold: 620,
+        chipDamage: 15,
+        spriteKey: 'boss_byakuya'
+      }, options);
+
+      this.petalTimer = 1.8;
+      this.shunpoTimer = 4.5;
+    }
+
+    update(dt, altarPos = { x: 640, y: 360 }) {
+      if (this.isDead) return null;
+      if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.stunTimer > 0) {
+        this.stunTimer = Math.max(0, this.stunTimer - dt);
+        return null;
+      }
+
+      this._approachAndOrbit(dt, altarPos);
+
+      const ax = altarPos.x || 640;
+      const ay = altarPos.y || 360;
+      const dist = Math.hypot(ax - this.x, ay - this.y);
+
+      if (dist <= this.standoffDist + 40) {
+        // Shunpo lateral teleport
+        this.shunpoTimer -= dt;
+        if (this.shunpoTimer <= 0) {
+          this.shunpoTimer = 4.5;
+          const jumpOffset = (Math.PI * 0.65) * (Math.random() < 0.5 ? 1 : -1);
+          this.teleportFlash(this.orbitAngle + jumpOffset, this.standoffDist, '#f472b6');
+        }
+
+        // Senbonzakura Kageyoshi 5-petal fan barrage
+        this.petalTimer -= dt;
+        if (this.petalTimer <= 0) {
+          this.petalTimer = 2.4;
+          const aud = this.audio || this.audioSynth;
+          if (aud && typeof aud.playBossSkill === 'function') aud.playBossSkill('senbonzakura');
+
+          const offsets = [-0.14, -0.07, 0, 0.07, 0.14];
+          const spawnProjectiles = offsets.map(offset => ({
+            type: 'petal',
+            x: this.x,
+            y: this.y,
+            targetX: ax,
+            targetY: ay,
+            angleOffset: offset
+          }));
+          return { spawnProjectiles };
+        }
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Wave 7 Boss: Ulquiorra Cifer (Espada #4 - Murcielago)
+   */
+  class UlquiorraBoss extends StoryBoss {
+    constructor(x = 0, y = 0, options = {}) {
+      super('boss_ulquiorra', x, y, {
+        bossName: 'ULQUIORRA CIFER',
+        bossTitle: 'ESPADA #4 // MURCIELAGO',
+        accentColor: '#10b981',
+        faction: 'arrancar',
+        hp: 920,
+        speed: 95,
+        radius: 42,
+        standoffDist: 270,
+        altarDamage: 30,
+        scoreValue: 3500,
+        ricochetSpeedThreshold: 660,
+        chipDamage: 14,
+        spriteKey: 'boss_ulquiorra',
+        beamChargeDuration: 1.8,
+        beamDuration: 1.1,
+        beamWidth: 44,
+        beamDamage: 32,
+        beamColor: '#10b981'
+      }, options);
+
+      this.lanzaTimer = 2.2;
+      this.sonidoTimer = 3.6;
+      this.ceroOscurasTimer = 7.2;
+    }
+
+    update(dt, altarPos = { x: 640, y: 360 }, katana = null) {
+      if (this.isDead) return null;
+      if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.stunTimer > 0) {
+        this.stunTimer = Math.max(0, this.stunTimer - dt);
+        return null;
+      }
+
+      if (this.beamState !== 'IDLE') {
+        return this._updateBeam(dt, altarPos, katana);
+      }
+
+      this._approachAndOrbit(dt, altarPos);
+
+      const ax = altarPos.x || 640;
+      const ay = altarPos.y || 360;
+      const dist = Math.hypot(ax - this.x, ay - this.y);
+
+      if (dist <= this.standoffDist + 40) {
+        // Sonido evasion flash
+        this.sonidoTimer -= dt;
+        if (this.sonidoTimer <= 0) {
+          this.sonidoTimer = 3.6;
+          this.teleportFlash(this.orbitAngle + (Math.PI * 0.55) * this.orbitDir, this.standoffDist, '#10b981');
+        }
+
+        // Cero Oscuras beam below 65% HP or periodic cycle
+        this.ceroOscurasTimer -= dt;
+        if (this.ceroOscurasTimer <= 0) {
+          this.ceroOscurasTimer = this.hp <= this.maxHp * 0.55 ? 5.8 : 7.5;
+          this.startBeamCharge();
+          return null;
+        }
+
+        // Lanza del Relampago emerald javelin
+        this.lanzaTimer -= dt;
+        if (this.lanzaTimer <= 0) {
+          this.lanzaTimer = 2.6;
+          const aud = this.audio || this.audioSynth;
+          if (aud && typeof aud.playBossSkill === 'function') aud.playBossSkill('lanza');
+          return {
+            spawnProjectile: {
+              type: 'lanza',
+              x: this.x,
+              y: this.y,
+              targetX: ax,
+              targetY: ay
+            }
+          };
+        }
+      }
+      return null;
+    }
+  }
+
+  /**
+   * Wave 10 Final Boss: Sosuke Aizen (Hogyoku Transcendent Form, 2 Phases)
+   */
+  class AizenBoss extends StoryBoss {
+    constructor(x = 0, y = 0, options = {}) {
+      super('boss_aizen', x, y, {
+        bossName: 'SOSUKE AIZEN',
+        bossTitle: 'HOGYOKU TRANSCENDENT // PHASE I',
+        accentColor: '#a855f7',
+        faction: 'arrancar',
+        hp: 1400,
+        speed: 85,
+        radius: 44,
+        standoffDist: 270,
+        altarDamage: 35,
+        scoreValue: 6000,
+        ricochetSpeedThreshold: 680,
+        chipDamage: 12,
+        spriteKey: 'boss_aizen',
+        beamChargeDuration: 2.0,
+        beamDuration: 1.2,
+        beamWidth: 54,
+        beamDamage: 40,
+        beamColor: '#c084fc'
+      }, options);
+
+      this.kurohitsugiTimer = 2.0;
+      this.illusionTimer = 4.6;
+      this.fragorTimer = 5.5;
+      this.phase2Triggered = false;
+    }
+
+    _onPhaseCheck() {
+      if (!this.phase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
+        this.phase2Triggered = true;
+        this.phase = 2;
+        this.speed = 125;
+        this.bossTitle = 'HOGYOKU AWAKENED // PHASE II';
+        this.accentColor = '#e879f9';
+        this.armorBroken = false; // Phase 2 briefly restores transcendent guard
+        if (this.camera && typeof this.camera.addTrauma === 'function') {
+          this.camera.addTrauma(0.35);
+        }
+        const ps = this.particleSystem;
+        if (ps && typeof ps.spawnEmbers === 'function') {
+          ps.spawnEmbers(this.x, this.y, 40, 0, '#e879f9', 2.2);
+        }
+      }
+    }
+
+    createMirage() {
+      const mAngle = this.orbitAngle + Math.PI * 0.85;
+      const mx = Math.max(110, Math.min(1170, 640 + Math.cos(mAngle) * this.standoffDist));
+      const my = Math.max(100, Math.min(620, 360 + Math.sin(mAngle) * this.standoffDist));
+      const mirage = new StoryBoss('mirage', mx, my, {
+        isBoss: false,
+        isMirage: true,
+        bossName: 'KYOKA SUIGETSU',
+        accentColor: '#c084fc',
+        faction: 'arrancar',
+        hp: 1,
+        speed: 65,
+        radius: 36,
+        standoffDist: this.standoffDist,
+        altarDamage: 10,
+        scoreValue: 100,
+        spriteKey: 'boss_aizen'
+      }, {
+        camera: this.camera,
+        particleSystem: this.particleSystem,
+        audio: this.audio
+      });
+      mirage.lifeTimer = 4.5;
+      mirage.update = function (dt, altarPos) {
+        if (this.isDead) return null;
+        this.lifeTimer -= dt;
+        if (this.lifeTimer <= 0) {
+          this.isDead = true;
+          return null;
+        }
+        this._approachAndOrbit(dt, altarPos);
+        return null;
+      };
+      return mirage;
+    }
+
+    update(dt, altarPos = { x: 640, y: 360 }, katana = null) {
+      if (this.isDead) return null;
+      if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.stunTimer > 0) {
+        this.stunTimer = Math.max(0, this.stunTimer - dt);
+        return null;
+      }
+
+      if (this.beamState !== 'IDLE') {
+        return this._updateBeam(dt, altarPos, katana);
+      }
+
+      this._approachAndOrbit(dt, altarPos);
+
+      const ax = altarPos.x || 640;
+      const ay = altarPos.y || 360;
+      const dist = Math.hypot(ax - this.x, ay - this.y);
+
+      if (dist <= this.standoffDist + 45) {
+        // Phase 1: Kyoka Suigetsu Illusion Blink + Mirage spawn
+        if (this.phase === 1) {
+          this.illusionTimer -= dt;
+          if (this.illusionTimer <= 0) {
+            this.illusionTimer = 5.0;
+            this.teleportFlash(this.orbitAngle + (Math.PI * 0.7) * this.orbitDir, this.standoffDist, '#a855f7');
+            return { spawnEnemies: [this.createMirage()] };
+          }
+        } else {
+          // Phase 2: Fragor beam + faster teleport
+          this.fragorTimer -= dt;
+          if (this.fragorTimer <= 0) {
+            this.fragorTimer = 5.2;
+            this.teleportFlash(this.orbitAngle + (Math.PI * 0.5) * this.orbitDir, this.standoffDist, '#e879f9');
+            this.startBeamCharge();
+            return null;
+          }
+        }
+
+        // Hado #90: Kurohitsugi gravity spheres
+        this.kurohitsugiTimer -= dt;
+        if (this.kurohitsugiTimer <= 0) {
+          this.kurohitsugiTimer = this.phase === 2 ? 2.1 : 2.6;
+          const aud = this.audio || this.audioSynth;
+          if (aud && typeof aud.playBossSkill === 'function') aud.playBossSkill('kurohitsugi');
+          const offsets = this.phase === 2 ? [-0.14, 0, 0.14] : [-0.09, 0.09];
+          const spawnProjectiles = offsets.map(offset => ({
+            type: 'kurohitsugi',
+            x: this.x,
+            y: this.y,
+            targetX: ax,
+            targetY: ay,
+            angleOffset: offset
+          }));
+          return { spawnProjectiles };
+        }
+      }
+      return null;
+    }
+  }
+
+  const PROJECTILE_CONFIGS = {
+    shakkaho: { radius: 12, damage: 14, speed: 190, color: '#ef4444', spriteKey: 'kido_shakkaho', scoreValue: 50 },
+    bala: { radius: 9, damage: 8, speed: 360, color: '#10b981', spriteKey: 'arrancar_bala', scoreValue: 50 },
+    petal: { radius: 10, damage: 7, speed: 240, color: '#f472b6', spriteKey: 'proj_petal', scoreValue: 40 },
+    lanza: { radius: 16, damage: 22, speed: 340, color: '#34d399', spriteKey: 'proj_lanza', scoreValue: 250 },
+    kurohitsugi: { radius: 18, damage: 18, speed: 155, color: '#a855f7', spriteKey: 'proj_kurohitsugi', scoreValue: 120 }
+  };
+
+  /**
+   * EnemyProjectile: Hadō #31 Shakkahō, Bala & Boss projectiles (Petal, Lanza, Kurohitsugi).
    */
   class EnemyProjectile {
     constructor(x, y, targetX, targetY, type = 'shakkaho', options = {}) {
       this.x = Number.isFinite(x) ? x : 0;
       this.y = Number.isFinite(y) ? y : 0;
-      this.type = type; // 'shakkaho' or 'bala'
-      this.radius = (type === 'shakkaho') ? 12 : 9;
-      this.damage = (type === 'shakkaho') ? 14 : 8;
-      this.speed = (type === 'shakkaho') ? 190 : 360;
-      this.scoreValue = 50;
+      this.type = type;
+      const cfg = PROJECTILE_CONFIGS[type] || PROJECTILE_CONFIGS.bala;
+      this.radius = cfg.radius;
+      this.damage = cfg.damage;
+      this.speed = cfg.speed;
+      this.color = cfg.color;
+      this.scoreValue = cfg.scoreValue;
+      this.spriteKey = cfg.spriteKey;
       this.isDead = false;
 
       const tx = Number.isFinite(targetX) ? targetX : 640;
       const ty = Number.isFinite(targetY) ? targetY : 360;
       const dx = tx - this.x;
       const dy = ty - this.y;
-      const dist = Math.hypot(dx, dy) || 1.0;
+      const baseAngle = Math.atan2(dy, dx) + (typeof options.angleOffset === 'number' ? options.angleOffset : 0);
 
-      this.vx = (dx / dist) * this.speed;
-      this.vy = (dy / dist) * this.speed;
-      this.angle = Math.atan2(this.vy, this.vx);
+      this.vx = Math.cos(baseAngle) * this.speed;
+      this.vy = Math.sin(baseAngle) * this.speed;
+      this.angle = baseAngle;
 
-      this.spriteKey = (type === 'shakkaho') ? 'kido_shakkaho' : 'arrancar_bala';
       this.trailTimer = 0;
       this.particleSystem = options.particleSystem || (global.TZ && global.TZ.defaultParticleSystem) || null;
     }
@@ -1606,8 +2380,7 @@
       if (this.trailTimer >= 0.05) {
         this.trailTimer = 0;
         if (this.particleSystem && typeof this.particleSystem.spawnEmbers === 'function') {
-          const color = (this.type === 'shakkaho') ? '#ef4444' : '#10b981';
-          this.particleSystem.spawnEmbers(this.x, this.y, 2, this.angle + Math.PI, color);
+          this.particleSystem.spawnEmbers(this.x, this.y, 2, this.angle + Math.PI, this.color);
         }
       }
 
@@ -1645,7 +2418,7 @@
       ctx.rotate(this.angle);
 
       // Glow
-      ctx.shadowColor = (this.type === 'shakkaho') ? '#ff0033' : '#10b981';
+      ctx.shadowColor = this.color || '#10b981';
       ctx.shadowBlur = 10;
 
       let sprite = null;
@@ -1668,7 +2441,7 @@
         } else if (typeof ctx.rect === 'function') {
           ctx.rect(-this.radius, -this.radius, this.radius * 2, this.radius * 2);
         }
-        ctx.fillStyle = (this.type === 'shakkaho') ? '#ef4444' : '#10b981';
+        ctx.fillStyle = this.color || '#10b981';
         ctx.fill();
       }
 
@@ -1680,16 +2453,26 @@
   global.TZ = global.TZ || {};
   global.TZ.Enemy = Enemy;
   global.TZ.MenosGrande = MenosGrande;
+  global.TZ.StoryBoss = StoryBoss;
+  global.TZ.ByakuyaBoss = ByakuyaBoss;
+  global.TZ.UlquiorraBoss = UlquiorraBoss;
+  global.TZ.AizenBoss = AizenBoss;
   global.TZ.EnemyProjectile = EnemyProjectile;
   global.TZ.ENEMY_TYPES = ENEMY_TYPES;
   global.TZ.ENEMY_CONFIGS = ENEMY_CONFIGS;
+  global.TZ.PROJECTILE_CONFIGS = PROJECTILE_CONFIGS;
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = Enemy;
     module.exports.Enemy = Enemy;
     module.exports.MenosGrande = MenosGrande;
+    module.exports.StoryBoss = StoryBoss;
+    module.exports.ByakuyaBoss = ByakuyaBoss;
+    module.exports.UlquiorraBoss = UlquiorraBoss;
+    module.exports.AizenBoss = AizenBoss;
     module.exports.EnemyProjectile = EnemyProjectile;
     module.exports.ENEMY_TYPES = ENEMY_TYPES;
     module.exports.ENEMY_CONFIGS = ENEMY_CONFIGS;
+    module.exports.PROJECTILE_CONFIGS = PROJECTILE_CONFIGS;
   }
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

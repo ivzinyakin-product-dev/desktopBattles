@@ -32,6 +32,16 @@
         case 'flyer': return 150;
         case 'brute': return 300;
         case 'menos': return 1500;
+        case 'shinigami_swordsman': return 150;
+        case 'shinigami_kido': return 200;
+        case 'shinigami_officer': return 400;
+        case 'arrancar_numeros': return 200;
+        case 'arrancar_flyer': return 250;
+        case 'arrancar_brute': return 500;
+        case 'boss_byakuya': return 2500;
+        case 'boss_ulquiorra': return 3500;
+        case 'boss_aizen': return 6000;
+        case 'mirage': return 100;
         default: return 100;
       }
     }
